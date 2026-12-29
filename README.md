@@ -41,10 +41,25 @@ MCP Server שנותן למודל שפה (LLM) את תחזית מזג האווי�
 כלי 4 לא שולח ל-LLM את כל ה-HTML. הוא מפענח את הטבלאות השעתיות (שמוסתרות בתוך אלמנטים מסוג `<details>`)
 ומסכם כל יום בשורה אחת: טמפרטורה מינימלית ומקסימלית, כמות גשם, לחות ורוח. כך ה-LLM מקבל מידע קצר וממוקד.
 
+### שלבי המטלה
+
+- **שלב א' – Tools עם Playwright:** כלים 1–3. כל אחד מוגדר כ-MCP Tool עם ה-decorator `@mcp.tool()`,
+  והשרת נוסף לרשימת ה-MCPs ב-`host.py`. בסוף השלב דף התחזית של העיר פתוח בדפדפן.
+- **שלב ב' – ה-LLM עונה עד הסוף (RAG):** כלי 4 מחלץ את תוכן הדף, מנקה אותו ומעביר אותו ל-LLM,
+  שעונה על השאלה ישירות בצ'אט.
+
+### שינויים לעומת התבנית
+
+- **ספק ה-LLM:** במקום Anthropic (בתשלום), `host.py` עובד עם כל ספק בפורמט OpenAI. ברירת המחדל היא Gemini, שהוא חינמי.
+- **System Prompt:** מנחה את המודל להפעיל את הכלים לפי הסדר, ואם מקום לא נמצא באתר, לנסות את היישוב הקרוב ולציין זאת בתשובה.
+- **תצוגה:** התשובה מוצגת בטרמינל בעיצוב (הספרייה `rich`), וכל קריאה לכלי מופיעה בזמן אמת.
+
 ## מבנה הפרויקט
 
 ```
-project-template/
+├── README.md
+├── pyproject.toml     # התלויות (uv)
+├── .env.example       # תבנית לקובץ .env עם מפתח ה-API
 ├── client.py          # MCP Client גנרי (מפעיל סקריפט של שרת דרך stdio)
 ├── host.py            # צ'אט בטרמינל: LLM + כל שרתי ה-MCP
 ├── weather_USA.py     # MCP Server לארה"ב (NWS API)
@@ -58,11 +73,12 @@ project-template/
 ```bash
 uv sync                              # התקנת התלויות
 uv run playwright install chromium   # הורדת הדפדפן ל-Playwright
-cp .env.example .env                 # ואז להכניס ל-LLM_API_KEY מפתח חינמי של Gemini
+cp .env.example .env                 # ב-cmd של Windows: copy .env.example .env
 uv run host.py
 ```
 
-כותבים שאלה בצ'אט, או `quit` כדי לצאת.
+לפני ההרצה מכניסים לקובץ `.env` מפתח API בשדה `LLM_API_KEY`.
+כותבים שאלה בצ'אט, או `quit` כדי לצאת. חלון כרום ייפתח, ואפשר לראות אותו מחפש את העיר.
 
 ### ספק ה-LLM
 
@@ -88,6 +104,28 @@ uv run host.py
 - `מה מזג האוויר עכשיו בירושלים?`
 - `האם ירד גשם מחר בחיפה?`
 - `כמה מעלות יהיו בבני ברק ביום שישי?`
-- `איפה יהיה חם יותר היום, באילת או בצפת?`
-- `What will the weather be like in Tel Aviv this weekend?`
-- `What is the forecast for New York?` (משתמש בשרת של ארה"ב, להשוואה)
+- `איפה יהיה חם יותר היום, באילת או בצפת?` (ה-Agent מפעיל את התהליך פעמיים ומשווה)
+- `מה מזג האוויר בבת עין?` (המקום לא קיים באתר, וה-Agent עובר ליישוב קרוב ומציין זאת)
+- `What will the weather be like in Tel Aviv this weekend?` (שאלה באנגלית, החיפוש באתר נעשה בעברית)
+- `What is the forecast for New York?` (משתמש בשרת של ארה"ב)
+
+### דוגמת הרצה
+
+```
+Query: האם ירד גשם מחר בחיפה?
+  🔧 weather_Israel__open_weather_forecast_israel {}
+  🔧 weather_Israel__enter_weather_forecast_city_israel {'city': 'חיפה'}
+  🔧 weather_Israel__select_weather_forecast_city_israel {}
+  🔧 weather_Israel__get_weather_forecast_content_israel {}
+┌──────────────────────── Answer ────────────────────────┐
+│ על פי התחזית לחיפה (חוף הסטודנטים), כן, צפוי לרדת גשם  │
+│ מחר (יום רביעי, 30/12) - כמות משקעים של כ-9.7 מ"מ.      │
+└────────────────────────────────────────────────────────┘
+```
+
+## מגבלות ידועות
+
+- כלי 3 בוחר את **הפריט הראשון** ברשימה, כמו שמוגדר במטלה. לכן לפעמים נבחרת תחנה בתוך העיר
+  (למשל "חוף הסטודנטים, חיפה" במקום "חיפה").
+- הכלים תלויים במבנה האתר (ה-selectors `#city_search_forecast` ו-`#city_search_forecastautocomplete-list`).
+  אם האתר ישתנה, צריך לעדכן אותם.
